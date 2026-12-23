@@ -1,0 +1,96 @@
+// braid.entity.v1 is what the coordinator, the nodes that host entities and
+// the nodes that call them say to each other, and what the coordinator keeps.
+syntax = "proto3";
+
+package braid.entity.v1;
+
+import "braid/proc/v1/pid.proto";
+import "google/protobuf/duration.proto";
+
+option go_package = "braid.services/entity/proto/braid/entity/v1;entityv1";
+
+// State is what the coordinator checkpoints: which host has each shard.
+message State {
+  // The last epoch given. It starts at the time the first coordinator
+  // started, so that epochs grow even past the loss of every Store.
+  uint64 epoch = 1;
+  // The longest lease a host may hold: what a new coordinator waits before
+  // it takes the shards of a host it has not heard from.
+  google.protobuf.Duration lease = 2;
+  map<string, Kind> kinds = 3;
+}
+
+// Kind is the shards of one kind of entity.
+message Kind {
+  repeated braid.proc.v1.PID hosts = 1;
+  // For each shard, the place in hosts of the one that has it, from 1, or 0.
+  repeated uint32 owners = 2;
+  // For each shard, the epoch it was last given under.
+  repeated uint64 epochs = 3;
+}
+
+// Look asks the coordinator who has the shards of a kind. Answered with Kind,
+// of no shards if no host ever joined it.
+message Look {
+  string kind = 1;
+}
+
+// Renew asks the coordinator to prolong a host's lease. Answered with Grant.
+message Renew {
+  string kind = 1;
+  braid.proc.v1.PID host = 2;
+  // Grows with each Renew of a host.
+  uint64 number = 3;
+  // The shards the host may still have: those it was granted, and those an
+  // entity of which has yet to end.
+  repeated uint32 holding = 4;
+  // The host has ended every entity, and renews no more.
+  bool leaving = 5;
+  // The term of the last Grant the host took. It takes none of an earlier
+  // term from then on.
+  uint64 term = 6;
+}
+
+// Grant is the shards a host has, all of them, for lease from when it sent
+// the Renew.
+message Grant {
+  google.protobuf.Duration lease = 1;
+  // How many shards the kind has.
+  uint32 shards = 2;
+  repeated uint32 held = 3;
+  repeated uint64 epochs = 4; // of each held
+  // The term of the coordinator that grants it.
+  uint64 term = 5;
+}
+
+// Hurry tells a host that its shards changed: renew now.
+message Hurry {}
+
+// Renewed is what became of a Renew, which a host's renewer tells it.
+message Renewed {
+  uint64 number = 1;
+  Grant grant = 2;  // or
+  string error = 3;
+}
+
+// Tick tells a process that a time it waits for has come.
+message Tick {}
+
+// Open asks a host for the entity of a key, which it starts if none runs.
+message Open {
+  string key = 1;
+}
+
+// Opened is the entity's process, which does not end for being idle within
+// keep of the Open; it may for any other reason.
+message Opened {
+  braid.proc.v1.PID entity = 1;
+  google.protobuf.Duration keep = 2;
+}
+
+// Watch asks the process that keeps a node's known entities to forget the
+// one of key once it ends.
+message Watch {
+  string key = 1;
+  braid.proc.v1.PID entity = 2;
+}

@@ -1,0 +1,73 @@
+name: Model
+
+# The model of the lease in spec/. On every push, its typecheck and a
+# simulation, with Node; weekly, TLC over every state, which needs Java.
+# spec/README.md says what each check is.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    name: typecheck, simulate
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      # Restoring it keeps the TLC job's cache, which GitHub evicts after 7
+      # days unread, warm between weekly runs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.quint
+          key: quint-0.35.0-${{ runner.os }}
+      - run: npm install --global @informalsystems/quint@0.35.0
+      - run: spec/run.sh quick
+
+  tlc:
+    name: TLC
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Apalache's distribution, whose jar holds TLC, which quint downloads
+      # on first use (about 190 MB).
+      - id: quint-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.quint
+          key: quint-0.35.0-${{ runner.os }}
+      - run: npm install --global @informalsystems/quint@0.35.0
+      - run: spec/run.sh
+        env:
+          OUT: ${{ runner.temp }}/tlc
+          HEAP: 10g
+      # Saved whether or not a check failed.
+      - if: always() && steps.quint-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.quint
+          key: quint-0.35.0-${{ runner.os }}
+      - name: Keep TLC's logs, traces included
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tlc-logs
+          path: ${{ runner.temp }}/tlc

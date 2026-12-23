@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: entity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - run: go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+      - name: Lint and regenerate the protos
+        run: |
+          proc=$(go mod download -json braid.services/proc | jq -r .Dir)
+          diff third_party/braid/proc/v1/pid.proto "$proc/proto/braid/proc/v1/pid.proto"
+          buf lint
+          buf generate
+          test -z "$(git status --porcelain -- '*.pb.go')" || (git status --short -- '*.pb.go' && exit 1)
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -d . && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+      - name: Test
+        run: go test -race -count=1 ./...
+      # Three nodes as processes of their own, one of them killed.
+      - name: Example
+        run: go run ./example/carts

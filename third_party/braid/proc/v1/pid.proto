@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package braid.proc.v1;
+
+option go_package = "braid.services/proc/proto/braid/proc/v1;procv1";
+
+// PID identifies a process anywhere in the cluster. It is for an
+// application's own messages: the node protocol (proc.proto) sends none.
+message PID {
+  string node = 1;
+  // Incarnation changes every time a node starts, so a PID from before a
+  // restart never reaches a process created after it.
+  uint64 incarnation = 2;
+  uint64 id = 3;
+}

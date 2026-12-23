@@ -1,0 +1,10 @@
+version: v2
+# Only this repository's own protos: braid/proc/v1, under third_party, is
+# generated in proc.
+inputs:
+  - directory: proto
+  - directory: example/carts/proto
+plugins:
+  - local: protoc-gen-go
+    out: .
+    opt: module=braid.services/entity

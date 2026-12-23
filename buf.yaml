@@ -1,0 +1,18 @@
+version: v2
+modules:
+  - path: proto
+  - path: example/carts/proto
+  # braid/proc/v1/pid.proto, which entity.proto imports for PID: a copy of
+  # the one in the proc that go.mod requires (ci.yml checks it). Not linted,
+  # and not generated: its Go code is proc's.
+  - path: third_party
+lint:
+  use:
+    - STANDARD
+  except:
+    - PACKAGE_DIRECTORY_MATCH
+  ignore:
+    - third_party
+breaking:
+  use:
+    - FILE

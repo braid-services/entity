@@ -1,0 +1,34 @@
+// carts.v1 is what the example's carts and their database are sent.
+syntax = "proto3";
+
+package carts.v1;
+
+option go_package = "braid.services/entity/example/carts/proto/carts/v1;cartsv1";
+
+// Add puts an item in a cart. An empty one only looks. Answered with Cart.
+message Add {
+  string item = 1;
+}
+
+message Cart {
+  repeated string items = 1;
+  // The node the cart runs on.
+  string node = 2;
+}
+
+// Load asks the database for a cart. Answered with Saved.
+message Load {
+  string cart = 1;
+  uint64 fence = 2;
+}
+
+// Save has the database keep a cart. Answered with Saved.
+message Save {
+  string cart = 1;
+  uint64 fence = 2;
+  repeated string items = 3;
+}
+
+message Saved {
+  repeated string items = 1;
+}
